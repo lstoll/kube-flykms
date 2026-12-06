@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"flag"
 	"fmt"
 	"log/slog"
@@ -13,7 +12,6 @@ import (
 	"syscall"
 	"time"
 
-	kms "cloud.google.com/go/kms/apiv1"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"google.golang.org/grpc"
 	jwtsignerv1 "k8s.io/externaljwt/apis/v1"
@@ -28,15 +26,9 @@ func main() {
 	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	slog.SetDefault(logger)
 
-	// GCP KMS (transitional: the gcp-kms-plugin provider and old JWT keys).
-	kmsSocket := flag.String("kms-socket-path", "/var/run/kmsplugin/socket.sock", "Unix socket for the GCP KMS v2 plugin (served only with --gcp-kms-key)")
-	gcpKmsKey := flag.String("gcp-kms-key", "", "GCP KMS key name for the GCP KMS v2 plugin")
-	gcpJwtKey := flag.String("gcp-jwt-key", "", "GCP KMS key name whose enabled P-256 versions are JWT keys")
-
-	// flykms.
 	flykmsURL := flag.String("flykms-url", "", "flykms base URL, e.g. https://lstoll-flykms.fly.dev")
 	flykmsTokenFile := flag.String("flykms-token-file", "", "File holding the flykms bearer token (re-read periodically)")
-	flykmsKMSSocket := flag.String("flykms-kms-socket-path", "/var/run/kmsplugin/flykms.sock", "Unix socket for the flykms KMS v2 plugin (served only with --flykms-kms-handles-file)")
+	flykmsKMSSocket := flag.String("flykms-kms-socket-path", "/var/run/kmsplugin/flykms.sock", "Unix socket for the KMS v2 plugin")
 	flykmsKMSHandles := flag.String("flykms-kms-handles-file", "", "File of flykms AES-256-GCM handles, one per line; the first encrypts")
 	flykmsJWTHandles := flag.String("flykms-jwt-handles-file", "", "File of flykms ECDSA P-256/P-384 handles, one per line, published as JWT keys")
 
@@ -58,32 +50,10 @@ func main() {
 		os.Exit(1)
 	}
 
-	if *gcpKmsKey == "" && *flykmsKMSHandles == "" {
-		fatal("Set --gcp-kms-key and/or --flykms-kms-handles-file")
+	if *flykmsURL == "" || *flykmsTokenFile == "" || *flykmsKMSHandles == "" || *flykmsJWTHandles == "" {
+		fatal("--flykms-url, --flykms-token-file, --flykms-kms-handles-file and --flykms-jwt-handles-file are required")
 	}
-	if *gcpJwtKey == "" && *flykmsJWTHandles == "" {
-		fatal("Set --gcp-jwt-key and/or --flykms-jwt-handles-file")
-	}
-
-	ctx := context.Background()
-
-	var gcp *kms.KeyManagementClient
-	if *gcpKmsKey != "" || *gcpJwtKey != "" {
-		var err error
-		gcp, err = kms.NewKeyManagementClient(ctx)
-		if err != nil {
-			fatal("Failed to create GCP KMS client", "error", err)
-		}
-		defer gcp.Close()
-	}
-
-	var fk flykmsAPI
-	if *flykmsKMSHandles != "" || *flykmsJWTHandles != "" {
-		if *flykmsURL == "" || *flykmsTokenFile == "" {
-			fatal("--flykms-url and --flykms-token-file are required with flykms handles")
-		}
-		fk = flykmsClient{client.New(*flykmsURL, client.FileToken(*flykmsTokenFile, 0))}
-	}
+	fk := flykmsClient{client.New(*flykmsURL, client.FileToken(*flykmsTokenFile, 0))}
 
 	type server struct {
 		name, socket string
@@ -91,26 +61,18 @@ func main() {
 	}
 	var servers []server
 
-	if *gcpKmsKey != "" {
-		g := grpc.NewServer()
-		kmsv2.RegisterKeyManagementServiceServer(g, &kmsServer{client: gcp, keyID: *gcpKmsKey})
-		servers = append(servers, server{"GCP KMS", *kmsSocket, g})
-	}
-	if *flykmsKMSHandles != "" {
+	{
 		hs, err := readHandles(*flykmsKMSHandles)
 		if err != nil {
 			fatal("Reading flykms KMS handles", "error", err)
 		}
 		g := grpc.NewServer()
 		kmsv2.RegisterKeyManagementServiceServer(g, &flykmsKMSServer{api: fk, handles: hs})
-		servers = append(servers, server{"flykms KMS", *flykmsKMSSocket, g})
+		servers = append(servers, server{"KMS", *flykmsKMSSocket, g})
 	}
 
 	jwts := &externalJWTServer{keyLeadIn: *jwtKeyLeadIn}
-	if *gcpJwtKey != "" {
-		jwts.sources = append(jwts.sources, &gcpJWTSource{client: gcp, keyName: *gcpJwtKey})
-	}
-	if *flykmsJWTHandles != "" {
+	{
 		hs, err := readHandles(*flykmsJWTHandles)
 		if err != nil {
 			fatal("Reading flykms JWT handles", "error", err)

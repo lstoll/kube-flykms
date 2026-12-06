@@ -206,7 +206,7 @@ func TestFlykmsKMSRejectsWrongAlgorithm(t *testing.T) {
 	}
 }
 
-// staticSource is a jwtKeySource over fixed keys (stands in for GCP).
+// staticSource is a jwtKeySource over fixed keys (an older backend key).
 type staticSource struct {
 	keys []jwtKey
 	err  error
@@ -268,7 +268,7 @@ func TestJWTCutoverLeadIn(t *testing.T) {
 	start := time.Now()
 	now := start
 
-	old := p256Key(t, "gcp-old", start.Add(-365*24*time.Hour))
+	old := p256Key(t, "old-p256", start.Add(-365*24*time.Hour))
 	fk := newFake()
 	h := fk.add(t, flykmsv1.Algorithm_ALGORITHM_EC_SIGN_P384_SHA384, start)
 
@@ -290,7 +290,7 @@ func TestJWTCutoverLeadIn(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if hdr := verify(t, fetch.Keys, resp, claims); hdr["kid"] != "gcp-old" || hdr["alg"] != "ES256" || hdr["typ"] != "JWT" {
+	if hdr := verify(t, fetch.Keys, resp, claims); hdr["kid"] != "old-p256" || hdr["alg"] != "ES256" || hdr["typ"] != "JWT" {
 		t.Fatalf("during lead-in signed with %v, want the old ES256 key", hdr)
 	}
 

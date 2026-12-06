@@ -8,8 +8,8 @@ kube-apiserver plugins backed by [flykms](https://github.com/lstoll/flykms):
 
 One static binary, each plugin on its own Unix socket. It authenticates to
 flykms with a static bearer token (the apiserver can't use a service-account
-token: it signs them). GCP Cloud KMS support remains for migrating off it and
-will be removed.
+token: it signs them). Versions before v0.2.0 also had a GCP Cloud KMS
+backend, used to migrate off it.
 
 ## Flags
 
@@ -21,8 +21,6 @@ will be removed.
 | `--flykms-jwt-handles-file` | ECDSA handles, one per line, all published as JWT keys |
 | `--jwt-socket-path` | External JWT signer socket |
 | `--jwt-key-lead-in` | A key signs only once it is this old (from creation), so its public key has propagated (default 24h) |
-| `--gcp-kms-key`, `--kms-socket-path` | Transitional GCP KMS v2 provider |
-| `--gcp-jwt-key` | Transitional: publish (and, if newest past lead-in, sign with) GCP P-256 key versions |
 
 The KMS v2 key ID is the flykms key ID, which stays the same when flykms
 rewraps a handle under a new master key.
@@ -36,13 +34,11 @@ rewraps a handle under a new master key.
   signs once older than `--jwt-key-lead-in`. Remove the old handle once
   tokens it signed have expired (at most 6h).
 
-## Migrating from GCP KMS
+## Changing provider
 
-Run both backends at once. The GCP provider keeps its name (it is part of
-every stored ciphertext); list the flykms provider first in the
-`EncryptionConfiguration` so it takes writes, rewrite all Secrets, then drop
-the GCP provider. For JWTs pass both `--gcp-jwt-key` and
-`--flykms-jwt-handles-file`; signing moves to flykms after the lead-in.
+The KMS provider name is stored in every ciphertext. To move between
+providers, list the new one first in the `EncryptionConfiguration`, keep the
+old one after it, rewrite all Secrets, then drop the old provider.
 
 ## Releases
 
@@ -60,4 +56,4 @@ KUBE_FLYKMS_TEST_KMS_HANDLES=... KUBE_FLYKMS_TEST_JWT_HANDLES=... \
 ```
 
 The Vagrant setup (`Vagrantfile`, `configure-k3s.sh`) predates the flykms
-backend and still wires up the GCP flags.
+backend and is out of date.

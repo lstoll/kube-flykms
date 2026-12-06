@@ -46,6 +46,6 @@ var (
 
 	keyCacheRefreshTotal = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "kube_kms_key_cache_refreshes_total",
-		Help: "Total JWT key cache refreshes (GCP round-trips).",
+		Help: "Total JWT key cache refreshes (flykms round-trips).",
 	}, []string{"result"})
 )
