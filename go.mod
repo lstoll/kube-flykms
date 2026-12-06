@@ -1,15 +1,16 @@
-module lds.li/kube-gcp-kms
+module lds.li/kube-flykms
 
-go 1.26.0
+go 1.27.4
 
 require (
 	cloud.google.com/go/kms v1.26.0
 	github.com/prometheus/client_golang v1.23.2
 	google.golang.org/api v0.265.0
 	google.golang.org/grpc v1.78.0
-	google.golang.org/protobuf v1.36.11
+	google.golang.org/protobuf v1.36.12
 	k8s.io/externaljwt v0.35.2
 	k8s.io/kms v0.35.2
+	lds.li/flykms/client v0.0.0-20261206140751-2d5ae04c936a
 )
 
 require (
@@ -19,6 +20,7 @@ require (
 	cloud.google.com/go/compute/metadata v0.9.0 // indirect
 	cloud.google.com/go/iam v1.5.3 // indirect
 	cloud.google.com/go/longrunning v0.8.0 // indirect
+	connectrpc.com/connect/v2 v2.0.2 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/felixge/httpsnoop v1.0.4 // indirect

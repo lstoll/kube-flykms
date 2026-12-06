@@ -1,0 +1,64 @@
+name: Go
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*.*.*'
+  pull_request:
+    branches:
+      - 'main'
+
+permissions: {}
+
+jobs:
+
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: go.mod
+        cache: false
+    - run: go vet ./...
+    - run: go test -race ./...
+
+  # Tags v*.*.* publish static linux binaries as a GitHub Release; the infra
+  # repo pins the asset URL + sha256 (nix/packages/kube-flykms.nix).
+  release:
+    name: Release
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        persist-credentials: false
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      with:
+        go-version-file: go.mod
+        cache: false
+    - name: Build
+      env:
+        VERSION: ${{ github.ref_name }}
+      run: |
+        mkdir -p output
+        for arch in amd64 arm64; do
+          CGO_ENABLED=0 GOOS=linux GOARCH=$arch go build -trimpath \
+            -ldflags "-s -X main.version=${VERSION}" \
+            -o "output/kube-flykms_${VERSION}_linux_${arch}" ./cmd/kube-flykms/
+        done
+        (cd output && sha256sum kube-flykms_* > SHA256SUMS && cat SHA256SUMS)
+    - name: Publish release
+      env:
+        GH_TOKEN: ${{ github.token }}
+        VERSION: ${{ github.ref_name }}
+      run: gh release create "${VERSION}" --repo "${GITHUB_REPOSITORY}" --title "${VERSION}" --notes "kube-flykms ${VERSION}" output/*

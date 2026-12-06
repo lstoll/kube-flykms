@@ -1,5 +1,6 @@
 gcp-sa-key.json
 /kube-gcp-kms
+/kube-flykms
 /kube-kms
 /*.log
 /.vagrant
